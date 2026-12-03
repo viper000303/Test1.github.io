@@ -1,0 +1,608 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#192821">
+<title>ANT EMPIRE — Colony Field Station</title>
+<style>
+:root{color-scheme:dark;--ink:#f3ecd9;--muted:#b2bdac;--gold:#f3c86f;--line:#ffffff22;--panel:#1a2923f5;--mint:#9fd4ac}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#18251f;color:var(--ink);font:14px/1.4 system-ui,Segoe UI,sans-serif}
+button,select,input{font:inherit}button,select{color:var(--ink);background:#304036;border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+button{cursor:pointer;transition:background .15s,border-color .15s}button:hover,button:focus-visible{background:#465642;border-color:var(--gold)}button:disabled{cursor:not-allowed;opacity:.48}
+button.on{background:#eac375;color:#25291e;border-color:#ffdaa0;font-weight:750}button.danger{color:#ffb7a1}input[type=range]{accent-color:var(--gold);width:100%}
+header,footer{z-index:2;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:linear-gradient(110deg,#192b23,#23342b);padding:9px 16px;border-bottom:1px solid var(--line)}
+.brand{font:800 21px/1 Georgia,serif;letter-spacing:.07em;white-space:nowrap}.brand small,.eyebrow{display:block;font:700 9px/1.6 system-ui;letter-spacing:.2em;color:var(--gold)}
+.readouts{display:flex;gap:15px;flex:1;flex-wrap:wrap}.metric{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}.metric small{display:block;color:var(--muted);font-size:10px}
+.actions,.tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+main{position:relative;flex:1;min-height:100px;overflow:hidden}
+#world{width:100%;height:100%;display:block;touch-action:none}
+footer{border-top:1px solid var(--line);border-bottom:0;padding:8px 12px;justify-content:space-between}
+#location,#hint,#toast,#atlas,aside{position:absolute;box-shadow:0 5px 22px #10161044}
+#location,#hint,#toast{pointer-events:none}
+#location{left:13px;top:12px;padding:7px 12px;border-radius:8px;background:#182b22d9;font-size:12px}
+#hint{bottom:11px;left:12px;background:#16241fdf;color:#e1e5d0;padding:6px 10px;border-radius:6px;max-width:calc(100% - 220px);font-size:12px}
+#toast{top:14px;left:50%;transform:translateX(-50%);background:#f1d79c;color:#292d21;border-radius:7px;padding:8px 14px;text-align:center;opacity:0;transition:opacity .2s;max-width:70%;z-index:4}
+#atlas{bottom:10px;right:12px;width:176px;background:#17271ff0;border:1px solid #ded5ac60;border-radius:8px;padding:5px}
+#atlas b{font-size:9px;letter-spacing:.17em;color:var(--gold)}#map{width:100%;height:auto;display:block;cursor:crosshair}
+aside{top:11px;right:12px;width:min(330px,calc(100% - 24px));max-height:calc(100% - 22px);overflow:auto;background:var(--panel);border:1px solid #d5be854a;border-radius:12px;padding:15px;z-index:3}
+[hidden]{display:none!important}
+aside header{padding:0 0 9px;background:none;justify-content:space-between;flex-wrap:nowrap}
+h2,h3,p{margin:0}h2{font:600 24px Georgia,serif}h3{font-size:14px;color:var(--gold);margin:14px 0 5px}p{margin:7px 0;color:#d1d8ca}
+label{display:block;margin:9px 0}label select{width:100%;margin-top:3px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 0;border-bottom:1px solid var(--line)}.row small,.note{color:var(--muted);font-size:12px}
+.tiny{font:700 10px system-ui;color:var(--mint);letter-spacing:.12em}.bar{background:#0d1813;border-radius:4px;height:7px;overflow:hidden}.bar i{display:block;height:100%;background:var(--mint)}
+@media(max-width:900px){header,footer{gap:6px;padding:6px 9px}.readouts{gap:8px}.brand{font-size:16px}.brand small{font-size:8px}button,select{padding:5px 7px;font-size:12px}.metric{font-size:11px}#atlas{width:130px}#hint{max-width:calc(100% - 158px)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><small>FIELD STATION / 01</small>ANT EMPIRE</div>
+  <div class="readouts" id="hud"></div>
+  <div class="actions"><button id="pause">Ⅱ Pause</button><button id="speed">1×</button><button data-panel="Records">Save / load</button><button data-panel="Guide" aria-label="Field guide">?</button></div>
+</header>
+<main>
+  <canvas id="world" aria-label="Interactive side-view ant colony"></canvas>
+  <div id="location"></div><div id="toast" role="status"></div>
+  <div id="atlas"><b>COLONY ATLAS</b><canvas id="map" width="192" height="102" aria-label="Click to move camera"></canvas></div>
+  <div id="hint"></div>
+  <aside id="panel" hidden><header><div><span class="eyebrow">COLONY FIELD NOTES</span><h2 id="title"></h2></div><button id="close" aria-label="Close panel">×</button></header><div id="content"></div></aside>
+</main>
+<footer>
+  <div class="tools"><button data-tool="Inspect">↖ Inspect</button><button data-tool="Dig">⛏ Dig</button><button data-tool="Build">⬡ Build</button><button data-tool="Bait">✦ Food</button><button data-tool="Pan">✥ Pan</button></div>
+  <div class="actions"><button data-panel="Roster">Ants</button><button data-panel="Research">Upgrades</button><button data-panel="Expeditions">Habitats</button><button data-panel="Statistics">Statistics</button><button id="fit">Fit colony</button></div>
+</footer>
+<script>
+'use strict';
+(() => {
+const $=id=>document.getElementById(id), cv=$('world'),g=cv.getContext('2d'),mg=$('map').getContext('2d');
+const W=1920,H=1024,S=8,NX=W/S+1,NY=H/S+1,N=NX*NY,TAU=Math.PI*2,KEY='ant-empire.fieldstation.v1';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)],floor=Math.floor,ceil=Math.ceil;
+const gx=i=>(i%NX)*S,gy=i=>floor(i/NX)*S,idx=(x,y)=>clamp(Math.round(y/S),0,NY-1)*NX+clamp(Math.round(x/S),0,NX-1);
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),near=(a,b,r)=>Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r&&dist(a,b)<r;
+function seeded(seed){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+const surface=x=>216+18*Math.sin(x*.006)+10*Math.sin(x*.015+.5)+4*Math.cos(x*.031);
+const bottom=x=>957+23*Math.sin(x*.007)+14*Math.cos(x*.017);
+const left=y=>32+10*Math.sin(y*.025)+6*Math.cos(y*.048),right=y=>W-32+11*Math.cos(y*.023);
+function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c}
+const backdrop=canvas(W,H),material=canvas(W,H),face=canvas(W,H),mini=canvas(240,128);
+const fc=face.getContext('2d'),mc=mini.getContext('2d');
+const biomes=[
+ {name:'Fernwood',sub:'Temperate forest',unlock:0,sky:['#82babc','#f1d7a3'],leaf:['#375c42','#638456','#96ad64'],soil:['#a06740','#875137','#6c4030','#523633'],hard:1,food:1,cycle:100,raids:['Rival ant','Spider'],fav:'Seeds',note:'Soft loam, balanced forage, and a sheltered entrance.'},
+ {name:'Ochre Dunes',sub:'Desert scrub',unlock:65,sky:['#a3cbd1','#ffd79d'],leaf:['#68704b','#87935e','#bdab68'],soil:['#d1a26a','#b78356','#976448','#745040'],hard:1.34,food:.82,cycle:108,raids:['Beetle','Rival ant'],fav:'Sugar',note:'Packed sandstone slows excavation. Sugar is plentiful; other patches refill slowly.'},
+ {name:'Emerald Basin',sub:'Rainforest',unlock:160,sky:['#73a6ab','#b7d6ad'],leaf:['#204e43','#387c55','#73a957'],soil:['#926343','#774d39','#634032','#493532'],hard:.88,food:1.45,cycle:72,raids:['Spider','Centipede','Beetle'],fav:'Fruit',note:'Rich fruit and soft soil support rapid growth, but raiders arrive more often.'},
+ {name:'Frostpine',sub:'Snowy forest',unlock:310,sky:['#8dacbf','#e8e7da'],leaf:['#475f5b','#748e80','#d4e2d9'],soil:['#95877c','#776a62','#635653','#46424b'],hard:1.62,food:.72,cycle:120,raids:['Beetle','Centipede'],fav:'Small insects',note:'Frozen ground, slow regrowth and hardy insects. Insect caches are especially valuable.'}
+];
+const foods=['Seeds','Fruit','Leaves','Sugar','Small insects'],foodCol=['#edc16d','#e87762','#8ec46f','#eee5d3','#8cadb0'],value=[2,4,2,3,4];
+const roomDef={
+ Pantry:{rx:55,ry:28,cost:16,desc:'+55 food capacity; workers unload here.'},
+ Nursery:{rx:52,ry:30,cost:22,desc:'Houses 12 developing brood. Nursing accelerates development.'},
+ Royal:{rx:68,ry:35,cost:30,desc:'Relocates the queen and the heart of the colony.'},
+ Barracks:{rx:51,ry:27,cost:22,desc:'Patrol post; improves soldier damage.'},
+ Lodge:{rx:56,ry:31,cost:18,desc:'Shelter for 14 additional colony members.'}
+};
+const research=[
+ ['Trail legs','Faster workers and nurses.'],['Mandibles','More soldier damage.'],['Earthcutters','More soil removed per stroke.'],['Granaries','Larger food reserves.'],
+ ['Royal jelly','Shorter egg-laying interval.'],['Deep nests','Increased colony capacity.'],['Panniers','Carry more food per trip.'],['Gallery craft','Wider brush limit and faster chamber construction.']
+];
+const names=['Aster','Bramble','Clover','Dill','Ember','Flint','Ginger','Hazel','Iris','Juniper','Kelp','Linden','Moss','Nettle','Olive','Pip'];
+const species={'Spider':[34,31,4],'Beetle':[57,19,5],'Rival ant':[23,37,3],'Centipede':[43,28,4]};
+let A,soil=new Int8Array(N),stone=new Uint8Array(N),walk=new Uint8Array(N),rocks=[],matPixels,dirty=null,navDirty=false;
+let fields=new Map(),queue=new Int32Array(N),particles=[],camera={x:960,y:390,z:1,tx:960,ty:390,tz:1},vw=1,vh=1,dpr=1;
+let panel='',chosen=0,mouse=null,drag=null,space=false,uiTime=0,mapTime=0,noticeTime=0,navTime=0,dustGain=0,saveBlocked=false,saveMessage='Not yet saved',snapThreat=-1,threatTime=0;
+const biome=()=>biomes[A.env],rooms=k=>A.rooms.filter(r=>r.kind===k),nr=k=>A.rooms.reduce((n,r)=>n+(r.kind===k),0);
+const cap=()=>12+14*nr('Lodge')+6*A.up[5],pantryCap=()=>20+55*nr('Pantry')+30*A.up[3],pop=()=>1+A.ants.length+A.brood.length;
+const royal=()=>A.rooms.find(r=>r.id===A.throne)||rooms('Royal')[0];
+const qpos=()=>A.queen,point=i=>({x:gx(i),y:gy(i)}),roomNode=r=>idx(r.x,r.y);
+function log(s){A.log.unshift(s);A.log.length=Math.min(A.log.length,10)}
+function toast(s){$('toast').textContent=s;$('toast').style.opacity=1;noticeTime=3.4}
+function poly(c,p,fill){c.fillStyle=fill;c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fill()}
+function ellipse(c,x,y,rx,ry,col,rot=0){c.fillStyle=col;c.beginPath();c.ellipse(x,y,rx,ry,rot,0,TAU);c.fill()}
+function line(c,p,col,w){c.strokeStyle=col;c.lineWidth=w;c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}
+function silhouette(){
+ let p=[];for(let x=35;x<W-28;x+=5)p.push([x,surface(x)]);
+ for(let y=surface(W-34);y<bottom(W-34);y+=7)p.push([right(y),y]);
+ for(let x=W-34;x>=32;x-=6)p.push([x,bottom(x)]);
+ for(let y=bottom(32);y>surface(32);y-=7)p.push([left(y),y]);return p
+}
+function tree(c,x,y,s,leaf,R,conifer){
+ c.save();c.translate(x,y);c.scale(s,s);
+ poly(c,[[-7,2],[-3,-51],[3,-66],[6,2]],'#66533c');
+ poly(c,[[1,-22],[-23,-49],[-20,-50],[3,-34],[22,-61],[23,-56]],'#66533c');
+ if(conifer){for(let i=0;i<3;i++){let k=33-i*6,h=-36-i*22;poly(c,[[-k,h+9],[0,h-36],[k,h+7]],leaf[1]);poly(c,[[0,h-36],[k,h+7],[3,h+3]],leaf[2])}}
+ else for(let j=0;j<6;j++){
+  let xx=(R()-.5)*42,yy=-55-R()*35,r=18+R()*14,p=[];
+  for(let k=0;k<7;k++){let a=k*TAU/7;p.push([xx+Math.cos(a)*r,yy+Math.sin(a)*r*.82])}
+  poly(c,p,leaf[j%2]);poly(c,[p[3],p[4],p[5],[xx,yy]],leaf[2])
+ }c.restore()
+}
+function landscape(){
+ const b=biome(),c=backdrop.getContext('2d'),m=material.getContext('2d',{willReadFrequently:true}),R=seeded(913+A.env*23);
+ let gr=c.createLinearGradient(0,0,0,H);gr.addColorStop(0,b.sky[0]);gr.addColorStop(.28,b.sky[1]);gr.addColorStop(1,'#384740');c.fillStyle=gr;c.fillRect(0,0,W,H);
+ let sun=c.createRadialGradient(1430,68,3,1430,68,145);sun.addColorStop(0,'#fff1bdda');sun.addColorStop(1,'#fff1bd00');c.fillStyle=sun;c.fillRect(1280,0,300,220);
+ for(let h=0;h<3;h++){let p=[[0,320]];for(let x=0;x<=W+35;x+=35)p.push([x,145+h*19+22*Math.sin(x*.007+h)+R()*13]);p.push([W,320]);poly(c,p,['#8da89a','#829c83','#789173'][h])}
+ for(let k=0;k<29;k++){let x=50+R()*(W-100);tree(c,x,surface(x)+1,.31+R()*.8,b.leaf,R,A.env===3)}
+ const shape=silhouette();poly(c,shape,'#312820');
+ c.save();c.beginPath();shape.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.clip();
+ gr=c.createLinearGradient(0,200,0,960);gr.addColorStop(0,'#584233');gr.addColorStop(.55,'#483329');gr.addColorStop(1,'#302b2a');c.fillStyle=gr;c.fillRect(0,0,W,H);
+ for(let n=0;n<7600;n++){let x=R()*W,y=R()*H,t=1+R()*8;poly(c,[[x,y],[x+t,y-1],[x+t*.4,y+t*.33]],R()>.5?'#f6d29c10':'#120c091c')}c.restore();
+ for(let x=40;x<W-34;x+=3+R()*7){let y=surface(x)+1,t=3+R()*11;poly(c,[[x-2,y],[x+R()*5-3,y-t],[x+3,y]],b.leaf[floor(R()*3)])}
+ for(let i=0;i<63;i++){let x=50+R()*(W-100),y=surface(x),s=4+R()*9;line(c,[[x,y],[x-1,y-s*1.7]],b.leaf[0],1.5);poly(c,[[x,y-s*.4],[x-s,y-s*1.5],[x-2,y-s*1.3]],b.leaf[1]);poly(c,[[x-1,y-s],[x+s*.7,y-s*2],[x+2,y-s]],b.leaf[2])}
+ m.fillStyle=b.soil[0];m.fillRect(0,0,W,H);
+ for(let j=1;j<4;j++){let p=[[0,H]];for(let x=0;x<W+24;x+=24)p.push([x,248+j*145+26*Math.sin(x*.005+j)+14*Math.sin(x*.012+j)+R()*5]);p.push([W,H]);poly(m,p,b.soil[j])}
+ for(let i=0;i<4300;i++){let x=R()*W,y=R()*H,s=7+R()*45;poly(m,[[x,y],[x+s,y-3-R()*9],[x+s*.4,y+s*.4]],R()>.48?'#ffc68b0e':'#26171b12')}
+ for(let i=0;i<12500;i++){let x=R()*W,y=R()*H,s=.8+R()*3;m.fillStyle=R()>.5?'#ffe6b626':'#211b1a2a';m.fillRect(x,y,s,s*.62)}
+ for(let j=0;j<140;j++){let x=R()*W,y=surface(x)-1,p=[[x,y]];for(let k=0;k<4;k++){x+=(R()-.5)*13;y+=3+R()*7;p.push([x,y]);if(k===2)line(m,[[x,y],[x+8,y+6]],'#684c32',1)}line(m,p,'#61442d',1.6)}
+ for(let x=24;x<W-24;x+=3){let y=surface(x);m.fillStyle=A.env===3?'#dbdfd0':b.leaf[floor(R()*3)];m.fillRect(x,y-3,4,7+R()*4)}
+ matPixels=m.getImageData(0,0,W,H).data;dirty=[0,0,W,H]
+}
+function makeRocks(){
+ rocks=[];stone.fill(0);let R=seeded(93071);
+ for(let k=0;k<180&&rocks.length<85;k++){
+  let x=58+R()*(W-116),y=surface(x)+35+R()*640,rx=9+R()*30,ry=7+R()*19;
+  // Preserve the founding galleries, including across saved games and biomes.
+  if(x>666&&x<1250&&y<636)continue;
+  if(rocks.some(o=>Math.hypot((x-o.x)/(rx+o.rx+4),(y-o.y)/(ry+o.ry+4))<1))continue;
+  let p=[];for(let j=0;j<7;j++){let a=TAU*j/7,t=.84+R()*.16;p.push([x+Math.cos(a)*rx*t,y+Math.sin(a)*ry*t])}
+  rocks.push({x,y,rx,ry,p});
+  for(let iy=floor((y-ry-6)/S);iy<=ceil((y+ry+6)/S);iy++)for(let ix=floor((x-rx-6)/S);ix<=ceil((x+rx+6)/S);ix++)
+   if(((ix*S-x)/(rx+4))**2+((iy*S-y)/(ry+4))**2<=1)stone[iy*NX+ix]=1
+ }
+}
+function rockDraw(c,r){poly(c,r.p,'#6b6860');const shades=['#5b5b58','#545452','#6c6862','#79796e','#989487','#aaa393','#848277'];r.p.forEach((p,j)=>poly(c,[p,r.p[(j+1)%7],[r.x-r.rx*.18,r.y-r.ry*.21]],shades[j]))}
+function navCell(i){let x=gx(i),y=gy(i);return !stone[i]&&soil[i]<=-2&&y>=surface(x)-20&&x>left(y)+7&&x<right(y)-7&&y<bottom(x)-9?1:0}
+function mark(x0,y0,x1,y1){let r=[clamp(floor(x0),0,W),clamp(floor(y0),0,H),clamp(ceil(x1),0,W),clamp(ceil(y1),0,H)];if(!dirty)dirty=r;else{dirty[0]=Math.min(dirty[0],r[0]);dirty[1]=Math.min(dirty[1],r[1]);dirty[2]=Math.max(dirty[2],r[2]);dirty[3]=Math.max(dirty[3],r[3])}}
+function paintFace(){
+ if(!dirty)return;let [l,t,r,b]=dirty;dirty=null;let w=r-l,h=b-t;if(!w||!h)return;
+ let im=fc.createImageData(w,h),d=im.data;
+ for(let y=t;y<b;y++){let row=floor(y/S)*NX,fy=(y%S)/S;
+  for(let x=l;x<r;x++){let i=row+floor(x/S),fx=(x%S)/S,v=(soil[i]*(1-fx)+soil[i+1]*fx)*(1-fy)+(soil[i+NX]*(1-fx)+soil[i+NX+1]*fx)*fy;
+   if(v<=-1)continue;let k=((y-t)*w+x-l)*4,j=(y*W+x)*4;
+   let rim=v<10?(1-v/10)*((soil[i+NX]-soil[i])*.95+8):0;
+   d[k]=matPixels[j]+rim;d[k+1]=matPixels[j+1]+rim*.85;d[k+2]=matPixels[j+2]+rim*.65;d[k+3]=clamp((v+1)*150,0,255)
+  }
+ }fc.putImageData(im,l,t);mapTime=0
+}
+function hardness(y){return biome().hard*(1+clamp((y-260)/720,0,1)*1.25)}
+function stamp(x,y,rx,ry,power,earn=false){
+ let changed=0;
+ for(let j=Math.max(1,floor((y-ry-3)/S));j<Math.min(NY-1,ceil((y+ry+3)/S)+1);j++)
+ for(let k=Math.max(1,floor((x-rx-3)/S));k<Math.min(NX-1,ceil((x+rx+3)/S)+1);k++){
+  let i=j*NX+k,xx=k*S,yy=j*S;if(stone[i]||yy>bottom(xx)-11||xx<left(yy)+10||xx>right(yy)-10)continue;
+  let sdf=Math.round((Math.hypot((xx-x)/rx,(yy-y)/ry)-1)*Math.min(rx,ry)*1.7);
+  // A bounded stroke chips hard soil rather than instantly punching through it.
+  if(sdf>4)continue;let old=soil[i],v=Math.max(-48,old-power,Math.min(old,sdf));v=Math.round(v);
+  if(v>=old)continue;soil[i]=v;
+  if(old>0&&v<=0){changed++;if(earn){A.mined++;dustGain+=.016}}
+  let n=navCell(i);if(n!==walk[i]){walk[i]=n;navDirty=true}
+ }
+ if(dustGain>=1){let n=floor(dustGain);A.loam+=n;dustGain-=n}
+ mark(x-rx-2*S,y-ry-2*S,x+rx+2*S,y+ry+2*S);return changed
+}
+function tube(p0,p1,p2,p3,r){for(let k=0;k<=70;k++){let t=k/70,s=1-t,x=s*s*s*p0[0]+3*s*s*t*p1[0]+3*s*t*t*p2[0]+t*t*t*p3[0],y=s*s*s*p0[1]+3*s*s*t*p1[1]+3*s*t*t*p2[1]+t*t*t*p3[1];stamp(x,y,r+Math.sin(t*11),r,120)}}
+function field(goal){
+ if(goal<0||!walk[goal])return null;if(fields.has(goal))return fields.get(goal);
+ let f=new Int16Array(N);f.fill(-1);let head=0,end=1;queue[0]=goal;f[goal]=0;
+ while(head<end){let i=queue[head++],v=f[i]+1;for(let j=0;j<4;j++){let n=i+[-1,1,-NX,NX][j];if(walk[n]&&f[n]===-1){f[n]=v;queue[end++]=n}}}
+ if(fields.size>=48)fields.delete(fields.keys().next().value);fields.set(goal,f);return f
+}
+function nearest(x,y,r,linked=false){
+ let base=idx(x,y),lim=ceil(r/S),best=-1,d=r*r+.01,f=linked?field(roomNode(royal())):null;
+ for(let j=-lim;j<=lim;j++)for(let k=-lim;k<=lim;k++){let i=base+j*NX+k;if(!walk[i]||(linked&&(!f||f[i]<0)))continue;let s=(gx(i)-x)**2+(gy(i)-y)**2;if(s<d){d=s;best=i}}
+ return best
+}
+function creature(role,i){
+ let id=A.next++;return {id,role,at:i,to:-1,goal:-1,x:gx(i),y:gy(i),angle:0,phase:rnd(0,TAU),hp:role==='Soldier'?42:22,job:'Idle',target:0,rest:rnd(0,1.2),cargo:0,kind:0,bag:0,flash:0,cd:0,walking:false}
+}
+function room(kind,x,y){return {kind,x,y,id:A.next++,care:0}}
+function queenStart(i){let a=creature('Queen',i);a.hp=100;a.hunger=86;a.job='Laying eggs';return a}
+function nodeSurface(x){return nearest(x,surface(x)-9,26)}
+function addSource(i,kind,amount,natural){A.sources.push({id:A.next++,i,kind,amount,max:amount,natural,regen:0})}
+function newGame(){
+ A={v:1,env:0,time:0,next:1,food:31,loam:42,merit:0,mined:0,delivered:0,hatched:0,kills:0,wave:0,raid:105,lay:8,met:0,
+ up:Array(8).fill(0),rooms:[],ants:[],brood:[],sources:[],projects:[],orders:[],enemies:[],log:[],won:false,ended:false,
+ settings:{tool:'Inspect',brush:23,build:'Pantry',bait:0,priority:'Balanced',guard:'Entrances',caste:'Auto',speed:1,paused:false,labels:true}};
+ fields.clear();walk.fill(0);makeRocks();dustGain=0;
+ for(let i=0;i<N;i++){let x=gx(i),y=gy(i);soil[i]=clamp(Math.round(1.7*Math.min(y-surface(x),x-left(y),right(y)-x,bottom(x)-y)),-48,48)}
+ A.rooms=[room('Royal',944,554),room('Pantry',808,386),room('Nursery',1064,447),room('Barracks',1152,338),room('Lodge',784,544)];
+ A.throne=A.rooms[0].id;
+ tube([752,surface(752)-12],[738,279],[836,292],[808,386],15);
+ tube([808,386],[798,457],[917,448],[944,554],14);
+ tube([944,554],[1009,566],[1003,465],[1064,447],15);
+ tube([1064,447],[1157,424],[1093,371],[1152,338],13);
+ tube([1152,338],[1212,318],[1159,269],[1192,surface(1192)-12],14);
+ tube([784,544],[742,496],[827,464],[808,386],12);
+ tube([784,544],[835,592],[889,524],[944,554],11);
+ for(let r of A.rooms){let d=roomDef[r.kind];stamp(r.x,r.y,d.rx,d.ry,130)}
+ for(let i=0;i<N;i++)walk[i]=navCell(i);fields.clear();navDirty=false;
+ A.queen=queenStart(roomNode(royal()));
+ for(let i=0;i<11;i++){let r=A.rooms[i%5],n=nearest(r.x+rnd(-18,18),r.y+rnd(-9,9),18);A.ants.push(creature(i<7?'Worker':i<9?'Nurse':'Soldier',n))}
+ for(let j=0;j<4;j++)A.brood.push({id:A.next++,age:j*7,nest:A.rooms[2].id,caste:j===3?'Soldier':'Worker'});
+ [575,704,935,1238,1385,1560,392].forEach((x,i)=>addSource(nodeSurface(x),i%5,10+i%4,true));
+ log('Fernwood colony founded. The queen has settled in.');landscape();resetView();resetTransient()
+}
+function resetTransient(){fields.clear();particles=[];navTime=0;threatTime=0;snapThreat=-1;chosen=0;drag=null;navDirty=false;dustGain=0;uiTime=mapTime=0}
+function save(manual=false){
+ if(saveBlocked){if(manual)toast('Saving is locked to protect an unreadable save. Use Reset to start over.');return}
+ try{let raw='';for(let i=0;i<N;i+=4000)raw+=String.fromCharCode(...new Uint8Array(soil.buffer,i,Math.min(4000,N-i)));
+ localStorage.setItem(KEY,JSON.stringify({state:A,ground:btoa(raw),view:[camera.tx,camera.ty,camera.tz]}));saveMessage='Saved '+new Date().toLocaleTimeString();if(manual)toast(saveMessage)}
+ catch(e){saveMessage='Save unavailable: browser storage is blocked or full.';if(manual)toast(saveMessage)}
+}
+function load(manual=false){
+ let old=A,oldSoil=soil;
+ try{let text=localStorage.getItem(KEY);if(!text){if(manual)toast('No saved colony yet.');return false}
+ let s=JSON.parse(text),a=s.state,bin=atob(s.ground);
+ if(a.v!==1||bin.length!==N||!biomes[a.env]||!a.rooms.some(r=>r.kind==='Royal')||!a.queen||!a.settings||a.up.length!==8||!Array.isArray(a.ants))throw Error('Incompatible save');
+ let arr=new Int8Array(N);for(let i=0;i<N;i++)arr[i]=bin.charCodeAt(i);
+ A=a;soil=arr;makeRocks();for(let i=0;i<N;i++)walk[i]=navCell(i);
+ resetTransient();landscape();
+ if(s.view&&s.view.every(Number.isFinite)){[camera.tx,camera.ty,camera.tz]=s.view;camera.x=camera.tx;camera.y=camera.ty;camera.z=camera.tz}else resetView();
+ saveBlocked=false;saveMessage='Colony restored';if(manual)toast(saveMessage);return true
+ }catch(e){A=old;soil=oldSoil;saveBlocked=true;saveMessage='Cannot read save; automatic overwriting is disabled.';toast(saveMessage);return false}
+}
+function resetView(){camera.z=camera.tz=clamp(Math.min(vw/1100,vh/665),.28,2);camera.x=camera.tx=960;camera.y=camera.ty=372}
+function spark(x,y,color,count=4){for(let i=0;i<count&&particles.length<180;i++)particles.push({x,y,vx:rnd(-26,26),vy:rnd(-36,-7),t:rnd(.3,.7),color})}
+function send(a,goal,job,target=0){
+ let f=field(goal);if(!f||f[a.at]<0)return false;
+ a.goal=goal;a.job=job;a.target=target;return true
+}
+function closestRoom(a,kind){
+ let best=null,n=1e9;for(let r of A.rooms)if(r.kind===kind){let f=field(roomNode(r)),v=f?f[a.at]:-1;if(v>=0&&v<n){best=r;n=v}}
+ return best
+}
+const chooseNest=()=>{let ns=rooms('Nursery');return ns.reduce((best,r)=>countNest(r)<countNest(best)?r:best,ns[0])};
+const countNest=r=>A.brood.reduce((n,b)=>n+(b.nest===r.id),0);
+function workOrder(a){
+ let p=A.projects.find(p=>!p.done);if(p&&send(a,p.access,'Build',p.id))return true;
+ for(let o of A.orders){if(o.access>=0&&send(a,o.access,'Excavate',o.id))return true}return false
+}
+function forage(a){
+ if(A.food>=pantryCap())return false;
+ let best=null,score=-Infinity;
+ for(let s of A.sources){if(s.amount<=0)continue;let f=field(s.i);if(!f||f[a.at]<0)continue;
+  let assigned=A.ants.reduce((n,w)=>n+(w.job==='Forage'&&w.target===s.id),0);
+  if(assigned>=s.amount)continue;
+  let v=(value[s.kind]+(foods[s.kind]===biome().fav?1:0))*5-f[a.at]*.26-assigned*5+Math.random()*6;
+  if(v>score){score=v;best=s}
+ }return best&&send(a,best.i,'Forage',best.id)
+}
+function plan(a){
+ a.goal=-1;
+ if(a.role==='Queen'){let n=roomNode(royal());if(a.at!==n)send(a,n,'Relocating');else{a.job=A.food<2?'Conserving energy':'Laying eggs';a.rest=1}return}
+ if(a.enemy){send(a,A.queen.at,'Raid');return}
+ if(a.cargo||a.bag){let r=closestRoom(a,'Pantry');if(r&&send(a,roomNode(r),a.cargo?'Deliver':'Haul spoil',r.id))return}
+ if(a.role==='Soldier'){
+  if(snapThreat>=0&&A.enemies.length&&send(a,snapThreat,'Intercept'))return;
+  let guard=A.settings.guard,r=guard==='Queen'?royal():closestRoom(a,'Barracks'),n;
+  if(guard==='Entrances'&&Math.random()<.72)n=nodeSurface(pick([752,1192])+rnd(-13,13));
+  else n=nearest(r.x+rnd(-26,26),r.y+rnd(-9,9),18);
+  if(send(a,n,'Patrol'))return
+ }else{
+  let nurse=a.role==='Nurse',priority=A.settings.priority;
+  if(nurse||(A.brood.length&&!A.ants.some(w=>w.role==='Nurse')&&Math.random()<.22)){
+   let ns=rooms('Nursery').filter(r=>countNest(r)>0).sort((a,b)=>a.care-b.care);
+   if(ns.length&&(!nurse||Math.random()<.86)&&send(a,roomNode(ns[0]),'Nurse brood',ns[0].id))return
+  }
+  if((priority==='Build first'||(priority==='Balanced'&&Math.random()<.52))&&workOrder(a))return;
+  if(forage(a)||workOrder(a))return;
+  let wounded=A.ants.find(w=>w.hp<(w.role==='Soldier'?42:22)-2);
+  if(wounded&&send(a,wounded.at,'Groom',wounded.id))return;
+  let r=pick(A.rooms);if(send(a,nearest(r.x+rnd(-17,17),r.y+rnd(-7,7),17),'Tend gallery',r.id))return
+ }a.job='Resting';a.rest=.9
+}
+function finishProject(p){
+ let r=room(p.kind,p.x,p.y);A.rooms.push(r);if(r.kind==='Royal'){A.throne=r.id;A.queen.goal=-1;A.queen.rest=0}
+ A.projects=A.projects.filter(q=>q.id!==p.id);A.merit+=12;log(r.kind+' chamber completed.');toast(r.kind+' chamber ready')
+}
+function arrive(a){
+ let job=a.job;a.goal=-1;a.rest=rnd(.23,.77);
+ if(a.enemy){a.rest=.45;return}
+ if(job==='Forage'){let s=A.sources.find(s=>s.id===a.target);if(s&&s.amount){let amt=Math.min(s.amount,1+floor(A.up[6]/2));s.amount-=amt;a.kind=s.kind;a.cargo=amt*(value[s.kind]+(foods[s.kind]===biome().fav?1:0));a.rest=.65}}
+ if(job==='Deliver'){let n=Math.min(a.cargo,pantryCap()-A.food);A.food+=n;A.delivered+=n;A.merit+=n*.42;a.cargo-=n;if(a.cargo)a.rest=2;else spark(a.x,a.y,'#e8c677',2)}
+ if(job==='Haul spoil'){A.loam+=a.bag;a.bag=0}
+ if(job==='Nurse brood'){let r=A.rooms.find(r=>r.id===a.target);if(r)r.care=Math.min(12,r.care+3.1);a.rest=1.8;spark(a.x,a.y,'#e6e3c5',2)}
+ if(job==='Build'){let p=A.projects.find(p=>p.id===a.target);if(p){p.progress+=.13*(1+.24*A.up[7]);let d=roomDef[p.kind],k=Math.min(1,.28+p.progress*.72);stamp(p.x,p.y,d.rx*k,d.ry*k,120,true);spark(p.x,p.y,'#c99160',5);a.bag=1;if(p.progress>=1)finishProject(p)}}
+ if(job==='Excavate'){let o=A.orders.find(o=>o.id===a.target);if(o){stamp(o.x,o.y,o.r,o.r,120,true);spark(o.x,o.y,'#c99160',5);A.orders=A.orders.filter(t=>t!==o);a.bag=1}}
+ if(job==='Groom'){let w=A.ants.find(w=>w.id===a.target);if(w&&near(a,w,22))w.hp=Math.min(w.role==='Soldier'?42:22,w.hp+2)}
+ if(job==='Tend gallery'&&A.food>0)a.hp=Math.min(a.role==='Soldier'?42:22,a.hp+.5);
+ if(job==='Patrol')a.rest=rnd(.8,2.4)
+}
+const dirs=[1,-1,NX,-NX,NX+1,NX-1,-NX+1,-NX-1];
+function travel(a,dt){
+ a.walking=false;if(a.rest>0){a.rest-=dt;return}
+ if(a.goal<0){plan(a);if(a.goal<0)return}
+ let speed=a.enemy?species[a.role][1]:a.role==='Queen'?19:a.role==='Soldier'?43:(a.role==='Nurse'?33:36)*(1+.16*A.up[0]);
+ let budget=speed*dt;
+ while(budget>.001){
+  if(a.to<0){
+   if(a.at===a.goal){arrive(a);break}
+   let f=field(a.goal);if(!f||f[a.at]<0){a.goal=-1;a.rest=.45;break}
+   let best=-1,v=f[a.at],offset=(a.id+a.at)%4;
+   for(let k=0;k<8;k++){let dir=dirs[k<4?(k+offset)%4:k],n=a.at+dir;
+    if(!walk[n]||f[n]<0||f[n]>=v)continue;
+    if(k>=4){let dx=gx(n)>gx(a.at)?1:-1;if(!walk[a.at+dx]||!walk[n-dx])continue}
+    best=n;v=f[n]
+   }
+   if(best<0){a.goal=-1;a.rest=.4;break}a.to=best
+  }
+  let dx=gx(a.to)-a.x,dy=gy(a.to)-a.y,d=Math.hypot(dx,dy),s=Math.min(budget,d);
+  if(d>.001){a.x+=dx*s/d;a.y+=dy*s/d;a.angle=Math.atan2(dy,dx);a.walking=true;a.phase+=s*.58}
+  budget-=s;if(d<=s+.001){a.at=a.to;a.to=-1}else break
+ }
+}
+function hit(a,b,n){b.hp-=n;b.flash=.28;a.cd=a.enemy?.95:.72;a.flash=.13;spark((a.x+b.x)/2,(a.y+b.y)/2,'#efbc75',3)}
+function battle(dt){
+ for(let e of A.enemies){
+  if(e.hp<=0)continue;
+  let target=null,best=21;
+  for(let a of A.ants){if(a.hp<=0||Math.abs(a.x-e.x)>22||Math.abs(a.y-e.y)>22)continue;
+   let d=dist(a,e);if(d<19&&a.role==='Soldier'&&a.cd<=0){hit(a,e,5+2.6*A.up[1]+.85*nr('Barracks'));a.rest=.35;if(e.hp<=0)break}
+   if(d<best){best=d;target=a}
+  }
+  if(e.hp<=0)continue;
+  if(!target&&near(e,A.queen,27))target=A.queen;
+  if(target){e.rest=.32;if(e.cd<=0)hit(e,target,species[e.role][2]+Math.min(3,A.wave*.16));
+   if(target.role==='Worker'&&target.cd<=0)hit(target,e,1.2)}
+ }
+ for(let e of A.enemies)if(e.hp<=0){A.kills++;A.merit+=6;A.loam+=3;if(A.sources.length<50)addSource(e.at,4,3,false);log(e.role+' repelled.')}
+ A.enemies=A.enemies.filter(e=>e.hp>0);A.ants=A.ants.filter(a=>a.hp>0)
+}
+function raid(){
+ A.wave++;let num=Math.min(6,1+floor(A.wave/4)),x=pick([490,1400]);
+ for(let j=0;j<num;j++){let type=pick(biome().raids),a=creature(type,nodeSurface(x+j*12));a.enemy=true;a.hp=species[type][0]+Math.min(20,A.wave);A.enemies.push(a)}
+ A.raid=biome().cycle+rnd(-8,13);log('Raid '+A.wave+': '+A.enemies.at(-1).role+' spotted.');toast('Raid at the '+(x<960?'west':'east')+' approach!')
+}
+function life(dt){
+ A.time+=dt;A.raid-=dt;if(A.raid<=0)raid();
+ for(let s of A.sources){if(!s.natural||s.amount>=s.max)continue;s.regen+=dt*biome().food*(foods[s.kind]===biome().fav?1.65:1);if(s.regen>=5){s.regen-=5;s.amount++}}
+ A.sources=A.sources.filter(s=>s.natural||s.amount>0);
+ let q=A.queen;q.hunger=Math.max(0,q.hunger-dt*.45);A.met-=dt;
+ if(A.met<=0){A.met=5;if(q.hunger<95&&A.food>=1){A.food--;q.hunger=Math.min(100,q.hunger+7)}if(A.food>0)q.hp=Math.min(100,q.hp+.75)}
+ if(q.hunger<=0)q.hp-=dt*.65;
+ A.lay-=dt*(A.food>=2&&q.hunger>32?1:.18);
+ if(A.lay<=0&&A.food>=2&&q.hunger>14&&pop()<cap()&&A.brood.length<12*nr('Nursery')){
+  let r=chooseNest(),sold=A.ants.filter(a=>a.role==='Soldier').length;
+  let caste=A.settings.caste==='Auto'?(sold+A.brood.filter(b=>b.caste==='Soldier').length<(A.ants.length+A.brood.length)*.22?'Soldier':'Worker'):A.settings.caste;
+  A.brood.push({id:A.next++,age:0,nest:r.id,caste});A.food-=2;A.lay=24/(1+.18*A.up[4]);spark(q.x,q.y,'#faf0c7',3)
+ }
+ for(let r of A.rooms)r.care=Math.max(0,r.care-dt);
+ for(let b of A.brood){let r=A.rooms.find(r=>r.id===b.nest);b.age+=dt*(r&&r.care>0?1.3:.55)*(A.food>0?1:.23);
+  if(b.age>=64){let a=creature(b.caste,roomNode(r||royal()));A.ants.push(a);A.hatched++;A.merit+=3;log('A '+b.caste.toLowerCase()+' emerged from its pupa.')}}
+ A.brood=A.brood.filter(b=>b.age<64);
+ if(!A.won&&A.env===3&&pop()>=50){A.won=true;log('Empire established: 50 colony members in Frostpine.');toast('Empire established! Your colony can keep growing.')}
+}
+function tick(dt){
+ if(A.ended)return;
+ if(navDirty&&(navTime-=dt)<=0){fields.clear();navDirty=false;navTime=.45}
+ life(dt);threatTime-=dt;
+ if(threatTime<=0){threatTime=.8;let e=A.enemies.reduce((t,e)=>!t||dist(e,A.queen)<dist(t,A.queen)?e:t,null);snapThreat=e?e.at:-1;
+  if(e)for(let a of A.ants)if(a.role==='Soldier'&&a.goal!==snapThreat){send(a,snapThreat,'Intercept');a.rest=Math.min(a.rest,.28)}
+ }
+ function step(a){a.ox=a.x;a.oy=a.y;a.flash=Math.max(0,a.flash-dt);a.cd=Math.max(0,a.cd-dt);travel(a,dt)}
+ step(A.queen);for(let a of A.ants)step(a);for(let a of A.enemies)step(a);battle(dt);
+ if(A.queen.hp<=0){A.queen.hp=0;A.ended=true;log('The queen has fallen.');toast('The queen has fallen. Open Save / load to start a new colony.');openPanel('Statistics')}
+}
+function foodGlyph(c,k,x,y,s){
+ c.save();c.translate(x,y);c.scale(s,s);
+ if(k===0){poly(c,[[-5,1],[-1,-3],[5,-2],[3,1],[-2,3]],foodCol[k]);line(c,[[-3,1],[3,-1]],'#a47943',.8)}
+ if(k===1){poly(c,[[-4,-2],[0,-4],[5,-2],[4,3],[0,5],[-4,2]],foodCol[k]);line(c,[[0,-3],[2,-6]],'#738652',1.5)}
+ if(k===2){poly(c,[[-6,3],[-3,-2],[5,-5],[4,0],[0,3]],foodCol[k]);line(c,[[-5,3],[4,-3]],'#567a4e',.8)}
+ if(k===3){poly(c,[[-4,0],[0,-5],[4,-2],[3,3],[-1,4]],foodCol[k]);poly(c,[[-4,0],[0,-5],[0,1]],'#fffaf2')}
+ if(k===4){ellipse(c,0,0,4,2.5,foodCol[k]);for(let j=-2;j<=2;j+=2)line(c,[[j-1,-4],[j,0],[j+1,4]],'#485450',.8)}
+ c.restore()
+}
+function facet(c,x,y,rx,ry,body,light){
+ let p=[[x-rx,y],[x-rx*.57,y-ry*.87],[x+rx*.33,y-ry],[x+rx,y-ry*.16],[x+rx*.68,y+ry*.65],[x-rx*.35,y+ry]];poly(c,p,body);poly(c,[p[0],p[1],p[2],[x,y+ry*.1]],light)
+}
+function drawAnt(a,alpha){
+ let x=(a.ox??a.x)*(1-alpha)+a.x*alpha,y=(a.oy??a.y)*(1-alpha)+a.y*alpha;
+ let queen=a.role==='Queen',soldier=a.role==='Soldier',nurse=a.role==='Nurse',e=a.enemy;
+ let scale=queen?2.15:soldier?1.22:nurse?.89:e?1.38:1;
+ let col=e?'#713b34':queen?'#58322d':soldier?'#472d29':nurse?'#98704b':'#714128',hi=e?'#c47d65':queen?'#b86e4e':soldier?'#936445':nurse?'#dab080':'#b77b4c';
+ if(a.flash>.16)hi='#fff2af';
+ ellipse(g,x,y+3*scale,8*scale,2.6*scale,'#140e0d42');
+ g.save();g.translate(x,y);g.rotate(a.angle);g.scale(scale,scale);
+ let phase=a.phase+(a.walking?alpha*.6:Math.sin(A.time*2+a.id)*.16);
+ if(a.role==='Centipede'){
+  for(let j=-4;j<5;j++){let xx=j*2.6,s=Math.sin(phase+j);line(g,[[xx-1,-5-s],[xx,0],[xx+1,5+s]],'#cab184',.85);facet(g,xx,0,2.6,3,col,hi)}
+ }else{
+  let spider=a.role==='Spider',beetle=a.role==='Beetle',pairs=spider?4:3;
+  for(let side of [-1,1])for(let j=0;j<pairs;j++){let base=(j-(pairs-1)*.5)*2,sw=Math.sin(phase+j*2.2+(side===1?Math.PI:0))*(a.walking?1.8:.45),l=spider?8:5;
+   line(g,[[base,side],[base+(j-1)*1.8+sw,side*l*.67],[base+(j-1)*3+sw-1,side*(l+1)]],e?'#9b8467':'#ba9067',.85)}
+  if(beetle){facet(g,-2,0,8,5.7,'#405853','#7e9c82');line(g,[[-9,0],[4,0]],'#273a35',.9)}
+  else facet(g,queen?-6:-5,0,queen?6.9:spider?5.9:4.7,queen?4.9:3.45,col,hi);
+  facet(g,0,0,3,2.2,col,hi);let hx=soldier?5.8:5;
+  facet(g,hx,0,soldier?4.2:3.3,soldier?3.8:2.7,col,hi);
+  for(let side of [-1,1]){
+   let twitch=Math.sin(A.time*5+a.id)*.65;line(g,[[hx+1,side],[hx+4,side*(3+twitch)],[hx+6.8,side*3.8]],'#d6b68b',.7);
+   if(soldier||beetle)line(g,[[hx+2,side*1.9],[hx+5+(a.flash?1:0),side*2.4],[hx+5.6,side*.8]],'#e3c090',1.05)
+  }
+ }
+ if(a.cargo)foodGlyph(g,a.kind,9,-1,.66);if(a.bag)facet(g,9,-1,3,2.4,'#996740','#dfa371');
+ if(queen){poly(g,[[-5,-3],[-2,-4],[0,-2.5],[-2,-1]],'#e5bc70')}
+ if((a.job==='Build'||a.job==='Excavate'||a.job==='Nurse brood')&&!a.walking){let t=Math.sin(A.time*8);line(g,[[5,2],[8+t,3],[10,2]],'#ddbb88',1)}
+ g.restore();
+ if(chosen===a.id){g.strokeStyle='#f3d37c';g.lineWidth=1.4/camera.z;g.beginPath();g.ellipse(x,y,14*scale,9*scale,0,0,TAU);g.stroke()}
+ if(e||a.hp<(queen?90:soldier?31:15)){let max=e?species[a.role][0]+Math.min(20,A.wave):queen?100:soldier?42:22;g.fillStyle='#2a251f';g.fillRect(x-10,y-12*scale,20,2);g.fillStyle=e?'#f09373':'#b6ce91';g.fillRect(x-10,y-12*scale,20*clamp(a.hp/max,0,1),2)}
+}
+function cameraRect(){let w=vw/camera.z,h=vh/camera.z;return {l:camera.x-w/2,t:camera.y-h/2,r:camera.x+w/2,b:camera.y+h/2,w,h}}
+function label(text,x,y,color='#f2dec1'){
+ g.font='600 9px system-ui';g.textAlign='center';let w=g.measureText(text).width+10;g.fillStyle='#241f1ac4';g.fillRect(x-w/2,y-9,w,13);g.fillStyle=color;g.fillText(text,x,y+1)
+}
+function drawRoom(r){
+ let d=roomDef[r.kind];
+ if(r.kind==='Pantry'){let n=Math.min(37,ceil(A.food/pantryCap()*37));for(let i=0;i<n;i++){let col=i%11,row=floor(i/11);foodGlyph(g,i%5,r.x-34+col*6.4+(row%2)*2,r.y+14-row*4-Math.abs(col-5)*.65,.66)}}
+ if(r.kind==='Nursery'){let i=0;for(let b of A.brood)if(b.nest===r.id){
+  let x=r.x-34+(i%9)*8.2,y=r.y+10-floor(i/9)*6;i++;
+  if(b.age<17)ellipse(g,x,y,2.6,1.8,'#f5e7b9',-.32);
+  else if(b.age<40){for(let k=0;k<3;k++)ellipse(g,x-2+k*1.7,y+Math.sin(k)*.8,1.9,1.5,'#e2d4a4')}
+  else{ellipse(g,x,y,4,2,'#d0ae80',-.2);line(g,[[x-1,y-1.4],[x,y+1.6]],'#a88e69',.7)}
+ }}
+ if(r.kind==='Barracks')for(let j=0;j<5;j++)poly(g,[[r.x-29+j*5,r.y+15],[r.x-25+j*5,r.y+6-j%2*3],[r.x-24+j*5,r.y+16]],'#ae9365');
+ if(A.settings.labels&&camera.z>.46)label(r.kind==='Royal'?(r.id===A.throne?'ROYAL CHAMBER':'OLD ROYAL HALL'):r.kind.toUpperCase(),r.x,r.y-d.ry-5)
+}
+function drawWorld(alpha){
+ let v=cameraRect();g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#424d43';g.fillRect(0,0,vw,vh);
+ g.scale(camera.z,camera.z);g.translate(-v.l,-v.t);
+ g.drawImage(backdrop,0,0);g.drawImage(face,0,0);
+ let visible=(x,y,r)=>x+r>=v.l&&x-r<=v.r&&y+r>=v.t&&y-r<=v.b;
+ for(let r of rocks)if(visible(r.x,r.y,r.rx+10))rockDraw(g,r);
+ for(let r of A.rooms)if(visible(r.x,r.y,85))drawRoom(r);
+ for(let p of A.projects){let d=roomDef[p.kind];g.save();g.setLineDash([5,5]);g.strokeStyle='#f0c777';g.beginPath();g.ellipse(p.x,p.y,d.rx,d.ry,0,0,TAU);g.stroke();g.restore();label('BUILD '+Math.min(99,floor(p.progress*100))+'%',p.x,p.y-d.ry-5)}
+ for(let s of A.sources){let x=gx(s.i),y=gy(s.i);if(!visible(x,y,40))continue;
+  for(let j=0;j<Math.min(9,s.amount);j++)foodGlyph(g,s.kind,x+(j%5-2)*4,y+2-floor(j/5)*4,.83);
+  if(A.settings.labels&&camera.z>.8&&s.amount)label(foods[s.kind]+' · '+s.amount,x,y-13,'#e2edc9')
+ }
+ for(let a of A.ants)if(visible(a.x,a.y,20))drawAnt(a,alpha);for(let a of A.enemies)if(visible(a.x,a.y,25))drawAnt(a,alpha);drawAnt(A.queen,alpha);
+ for(let p of particles){g.fillStyle=p.color;g.globalAlpha=Math.min(1,p.t*3);g.fillRect(p.x,p.y,2.4,2.4)}g.globalAlpha=1;
+ if(mouse&&!drag?.pan&&!A.ended){let m=worldAt(mouse),k=A.settings.tool;
+  if(k==='Dig'||k==='Build'){let b=k==='Dig'?{rx:A.settings.brush,ry:A.settings.brush}:roomDef[A.settings.build];g.beginPath();g.ellipse(m.x,m.y,b.rx,b.ry,0,0,TAU);g.fillStyle='#fce6af19';g.fill();g.strokeStyle='#ffe4a9';g.lineWidth=1.3/camera.z;g.stroke()}
+ }
+}
+function drawMap(){
+ if(mapTime<=0){mc.drawImage(backdrop,0,0,240,128);mc.drawImage(face,0,0,240,128);mapTime=1}
+ let c=mg,w=c.canvas.width,h=c.canvas.height;c.clearRect(0,0,w,h);c.drawImage(mini,0,0,w,h);
+ let sx=w/W,sy=h/H;for(let r of A.rooms){c.fillStyle=r.id===A.throne?'#ffdd86':'#dbc39a';c.fillRect(r.x*sx-1,r.y*sy-1,3,2)}
+ c.fillStyle='#ff8268';for(let e of A.enemies)c.fillRect(e.x*sx-1,e.y*sy-1,3,3);
+ let v=cameraRect();c.strokeStyle='#f4ecc7';c.lineWidth=1;c.strokeRect(v.l*sx,v.t*sy,v.w*sx,v.h*sy)
+}
+function resize(){let r=cv.getBoundingClientRect();vw=Math.max(1,r.width);vh=Math.max(1,r.height);dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(vw*dpr);cv.height=Math.round(vh*dpr)}
+function boundCamera(){
+ const min=Math.min(vw/(W+50),vh/(H+40));camera.tz=clamp(camera.tz,Math.min(min,3),4.5);
+ let hw=vw/(2*camera.tz),hh=vh/(2*camera.tz);
+ camera.tx=hw>=W/2?W/2:clamp(camera.tx,hw-18,W-hw+18);camera.ty=hh>=H/2?H/2:clamp(camera.ty,hh-18,H-hh+18)
+}
+const screenPt=e=>{let r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
+function worldAt(p){return {x:camera.x+(p.x-vw/2)/camera.z,y:camera.y+(p.y-vh/2)/camera.z}}
+function digAt(p,queueWork){
+ let r=A.settings.brush;if(p.x<38||p.x>W-35||p.y<surface(p.x)-r||p.y>bottom(p.x))return;
+ let n=stamp(p.x,p.y,r,r,Math.max(12,Math.round(61*(1+.32*A.up[2])/hardness(p.y))),true);
+ if(n||soil[idx(p.x,p.y)]>0)spark(p.x,p.y,'#c08d65',3);
+ if(queueWork&&A.orders.length<18&&!A.orders.some(o=>near(o,p,r*.9))){
+  let access=nearest(p.x,p.y,r+22,true);
+  if(access>=0)A.orders.push({id:A.next++,x:p.x,y:p.y,r:r+2,access})
+ }
+}
+function buildAt(p){
+ let k=A.settings.build,d=roomDef[k];p=point(idx(p.x,p.y));
+ if(A.loam<d.cost)return toast('Need '+d.cost+' loam for a '+k+' chamber.');
+ if(p.y-d.ry<surface(p.x)+12||p.y+d.ry>bottom(p.x)-16||p.x-d.rx<left(p.y)+14||p.x+d.rx>right(p.y)-14)return toast('Choose a site fully inside the soil.');
+ if(rocks.some(r=>Math.hypot((p.x-r.x)/(d.rx+r.rx+5),(p.y-r.y)/(d.ry+r.ry+5))<=1))return toast('Bedrock blocks this footprint.');
+ if([...A.rooms,...A.projects].some(r=>Math.hypot((r.x-p.x)/(d.rx+roomDef[r.kind].rx+8),(r.y-p.y)/(d.ry+roomDef[r.kind].ry+7))<1))return toast('Give the chamber more room.');
+ let access=nearest(p.x,p.y,Math.min(d.rx,d.ry)-4,true);
+ if(access<0)return toast('Dig a connected tunnel to the center of this site first.');
+ A.loam-=d.cost;A.projects.push({id:A.next++,kind:k,x:p.x,y:p.y,access,progress:0});log(k+' construction ordered.');toast('Blueprint placed. Workers will excavate it.')
+}
+function baitAt(p){
+ if(Math.abs(p.y-surface(p.x))>37)return toast('Place forage on the surface, beside the grass.');
+ let i=nodeSurface(p.x);if(i<0||!field(i)||field(i)[A.queen.at]<0)return toast('That surface patch is not connected.');
+ if(A.loam<6)return toast('A forage patch costs 6 loam.');
+ if(A.sources.length>=50)return toast('Let workers clear some patches first.');
+ A.loam-=6;addSource(i,A.settings.bait,8,false);toast(foods[A.settings.bait]+' placed for foragers.')
+}
+function inspect(p){
+ let items=[A.queen,...A.ants,...A.enemies],best=null,d=Math.max(12,15/camera.z);
+ for(let a of items){let v=dist(a,p);if(v<d){best=a;d=v}}
+ if(best){chosen=best.id;openPanel('Specimen');return}
+ let r=A.rooms.find(r=>((p.x-r.x)/roomDef[r.kind].rx)**2+((p.y-r.y)/roomDef[r.kind].ry)**2<1);
+ chosen=0;if(r)toast(r.kind+' · '+roomDef[r.kind].desc);else if(stone[idx(p.x,p.y)])toast('Bedrock · indestructible. Dig around it.');else toast('Click an ant to inspect it, or choose Dig to excavate.')
+}
+const hints={Inspect:'Click an ant to inspect it. Wheel: zoom · Right-drag: pan.',Dig:'Drag to carve; hold on hard soil. [ / ] adjust width. Workers finish reachable cuts.',Build:'Click beside a connected gallery to place the selected blueprint.',Bait:'Click the grassy surface to place 8 forage bundles for 6 loam.',Pan:'Drag the landscape to pan. Scroll to zoom; click the atlas to travel.'};
+function setTool(k,show=true){A.settings.tool=k;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===k));cv.style.cursor=k==='Pan'?'grab':k==='Inspect'?'default':'crosshair';$('hint').textContent=hints[k];
+ if(show){if(['Build','Dig','Bait'].includes(k))openPanel(k);else closePanel()}}
+function closePanel(){panel='';$('panel').hidden=true}
+function openPanel(k){panel=k;$('panel').hidden=false;$('title').textContent=({Dig:'Excavation',Build:'Chamber plans',Bait:'Forage patches',Records:'Colony archive',Roster:'Caste assignments',Research:'Adaptations',Guide:'Field guide',Expeditions:'Habitat atlas',Specimen:'Ant inspection'})[k]||k;renderPanel()}
+function opt(v,cur,name=v){return '<option value="'+v+'"'+(String(v)===String(cur)?' selected':'')+'>'+name+'</option>'}
+function select(id,label,options,cur){return '<label>'+label+'<select id="'+id+'">'+options.map(o=>Array.isArray(o)?opt(o[0],cur,o[1]):opt(o,cur)).join('')+'</select></label>'}
+function row(k,v){return '<div class="row"><span>'+k+'</span><b>'+v+'</b></div>'}
+function button(text,cmd,off=false){return '<button data-cmd="'+cmd+'"'+(off?' disabled':'')+'>'+text+'</button>'}
+function counts(){let n={Worker:0,Nurse:0,Soldier:0,Egg:0,Larva:0,Pupa:0};for(let a of A.ants)n[a.role]++;for(let b of A.brood)n[b.age<17?'Egg':b.age<40?'Larva':'Pupa']++;return n}
+function getChosen(){return [A.queen,...A.ants,...A.enemies].find(a=>a.id===chosen)}
+const cost=i=>10+A.up[i]*9+(i%3)*2,unlock=i=>i<4?0:(i-3)*12;
+const status=()=>A.ended?'Colony fallen':A.settings.paused?'Paused':A.enemies.length?'Under attack':A.food<5?'Food shortage':pop()>=cap()?'Nest at capacity':'Colony active';
+function renderPanel(){
+ let c=$('content'),s=A.settings,n=counts(),html='';
+ if(panel==='Guide')html='<h3>Your first season</h3><p>Watch a worker return from the grass with food. Then choose <b>Dig</b> and extend a branch from an existing gallery. A detached pocket is real, but workers cannot reach it until you connect it.</p><p>Build a <b>Lodge</b> along your new tunnel to raise the population limit. Leave a nurse in the nursery and soldiers at the entrances.</p><h3>Long-term objective</h3><p>Earn renown by delivering food, raising adults, building rooms and repelling raids. Establish a colony of 50 in Frostpine to earn empire status.</p><h3>Field controls</h3><p>1–5: tools · [ and ]: brush size · P: pause · Esc: close panel · Wheel: zoom · Space-drag, middle-drag or right-drag: pan. Click the atlas to jump.</p><p class="note">Local autosave runs every five seconds. Keep a deployed colony at the same browser address to keep using its save.</p>';
+ if(panel==='Dig')html='<p>Drag in any direction. Deep layers take repeated strokes. Narrow cuts become passages; broad strokes hollow out rooms.</p><label>Brush radius: <b id="radius">'+s.brush+'</b><input id="brush" type="range" min="13" max="'+(41+5*A.up[7])+'" value="'+s.brush+'"></label>'+row('Queued worker cuts',A.orders.length)+row('Excavated soil samples',A.mined)+'<p class="note">Excavation yields loam. Workers also haul spoil back to the pantry. Gray bedrock cannot be excavated.</p>';
+ if(panel==='Build')html=select('build','Chamber blueprint',Object.keys(roomDef).map(k=>[k,k+' · '+roomDef[k].cost+' loam']),s.build)+'<p>'+roomDef[s.build].desc+'</p>'+row('Available loam',A.loam)+row('Construction sites',A.projects.length)+'<p class="note">Place the dashed footprint beside a connected tunnel. Workers enlarge it in stages. Choose “Build first” in Ants to prioritize construction.</p>';
+ if(panel==='Bait')html=select('bait','Forage type',foods.map((f,i)=>[i,f]),s.bait)+row('Patch cost','6 loam')+row('Bundle value',value[s.bait]+(foods[s.bait]===biome().fav?1:0)+' food')+'<p>Place a patch on the surface. Natural patches regrow; placed patches are consumed.</p>';
+ if(panel==='Roster')html=row('Workers / nurses / soldiers',n.Worker+' / '+n.Nurse+' / '+n.Soldier)+'<h3>Worker specialization</h3><div class="actions">'+button('Worker → nurse','nurse',!n.Worker)+button('Nurse → worker','worker',!n.Nurse)+'</div>'+select('priority','Worker priorities',['Balanced','Forage first','Build first'],s.priority)+select('guard','Soldier patrol',['Entrances','Barracks','Queen'],s.guard)+select('caste','Caste for new eggs',['Auto','Worker','Nurse','Soldier'],s.caste)+'<p class="note">Auto targets roughly one soldier per five adults. Existing brood keep their caste.</p>';
+ if(panel==='Research')html='<p>Pay with stored food and excavated loam. Renown unlocks later adaptations.</p>'+research.map(([k,desc],i)=>{let lv=A.up[i],v=cost(i),locked=A.merit<unlock(i);return '<div class="row"><span><b>'+k+' · '+lv+'/5</b><br><small>'+desc+'</small></span>'+button(lv>=5?'Max':locked?unlock(i)+' renown':v+' L / '+ceil(v/2)+' F','up'+i,lv>=5||locked||A.loam<v||A.food<ceil(v/2))+'</div>'}).join('');
+ if(panel==='Expeditions')html='<p>Move your colony cross-section to a new habitat. Your galleries, brood and stores travel with you.</p>'+row('Colony renown',floor(A.merit))+biomes.map((b,i)=>'<h3>'+b.name+' · '+b.sub+'</h3><p>'+b.note+'</p>'+button(i===A.env?'Current habitat':A.merit<b.unlock?'Unlock at '+b.unlock+' renown':'Settle here','env'+i,i===A.env||A.merit<b.unlock)).join('');
+ if(panel==='Records')html='<p>Autosaves every 5 seconds in this browser. Local files and hosted pages can have different saves.</p><p class="tiny">'+saveMessage+'</p><div class="actions">'+button('Save now','save')+button('Load save','load')+'</div><h3>New founding</h3><p>Reset replaces this colony, including its tunnels and brood.</p><button class="danger" data-cmd="reset">Reset colony…</button>';
+ if(panel==='Statistics')html=row('Status',status())+row('Population, including queen & brood',pop()+' / '+cap())+row('Workers / nurses / soldiers',n.Worker+' / '+n.Nurse+' / '+n.Soldier)+row('Eggs / larvae / pupae',n.Egg+' / '+n.Larva+' / '+n.Pupa)+row('Queen health / fullness',ceil(A.queen.hp)+' / '+ceil(A.queen.hunger)+'%')+row('Delivered food',A.delivered)+row('Adults raised / raiders repelled',A.hatched+' / '+A.kills)+row('Next raid',ceil(A.raid)+' s')+row('Renown',floor(A.merit))+row('Empire objective',A.won?'Established':'50 members in Frostpine')+'<h3>Field journal</h3>'+A.log.slice(0,6).map(x=>'<p class="note">'+x+'</p>').join('');
+ if(panel==='Specimen'){let a=getChosen();html=a?'<h3>'+a.role+' · '+(a.enemy?'Raider':names[a.id%names.length])+' #'+a.id+'</h3>'+row('Health',ceil(a.hp))+row('Current task',a.job)+row('Assignment',a.enemy?'Raid the nest':a.role==='Soldier'?s.guard:a.role==='Queen'?'Reproduction':a.role==='Nurse'?'Brood care':s.priority)+row('Movement',a.walking?'Walking':a.rest>0?'At station':'Planning route')+(a.cargo?row('Carrying',a.cargo+' food'):a.bag?row('Carrying','Excavated loam'):'')+(a.role==='Queen'?row('Fullness',ceil(a.hunger)+'%'):''):'<p>This individual is no longer in the colony.</p>'}
+ c.innerHTML=html
+}
+function updateUI(){
+ let n=counts(),s=A.settings,metric=(k,v)=>'<div class="metric"><small>'+k+'</small><b>'+v+'</b></div>';
+ $('hud').innerHTML=metric('Food',A.food+' / '+pantryCap())+metric('Loam',A.loam)+metric('Population',pop()+' / '+cap())+metric('Workers · Nurses · Guards',n.Worker+' · '+n.Nurse+' · '+n.Soldier)+metric('Eggs · Larvae · Pupae',n.Egg+' · '+n.Larva+' · '+n.Pupa)+metric('Queen',ceil(A.queen.hp)+' HP');
+ $('location').textContent=biome().name+'  /  '+status()+'  ·  '+floor(A.merit)+' renown';$('pause').textContent=s.paused?'▶ Resume':'Ⅱ Pause';$('speed').textContent=s.speed+'×';
+ if(panel&&!['SELECT','INPUT'].includes(document.activeElement?.tagName)&&['Statistics','Specimen','Research','Records','Roster','Expeditions'].includes(panel))renderPanel()
+}
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+document.querySelectorAll('[data-panel]').forEach(b=>b.onclick=()=>panel===b.dataset.panel?closePanel():openPanel(b.dataset.panel));
+$('close').onclick=closePanel;$('fit').onclick=()=>{camera.tx=W/2;camera.ty=H/2;camera.tz=Math.min(vw/(W+50),vh/(H+40))};
+$('pause').onclick=()=>{A.settings.paused=!A.settings.paused;updateUI()};$('speed').onclick=()=>{A.settings.speed=({1:2,2:4,4:1})[A.settings.speed]||1;updateUI()};
+$('content').oninput=e=>{if(e.target.id==='brush'){A.settings.brush=+e.target.value;$('radius').textContent=A.settings.brush}};
+$('content').onchange=e=>{let id=e.target.id;if(['build','bait','priority','guard','caste'].includes(id)){A.settings[id]=id==='bait'?+e.target.value:e.target.value;renderPanel()}};
+$('content').onclick=e=>{
+ let b=e.target.closest('[data-cmd]');if(!b||b.disabled)return;let k=b.dataset.cmd;
+ if(k==='save'){save(true);renderPanel();return}
+ if(k==='load'){if(load(true)){setTool(A.settings.tool,false);updateUI()}renderPanel();return}
+ if(k==='reset'){if(confirm('Permanently replace your saved colony with a new founding?')){newGame();saveBlocked=false;setTool('Inspect',false);save(true);openPanel('Guide')}return}
+ if(A.ended)return toast('The queen has fallen. Reset in the colony archive to begin again.');
+ if(k==='nurse'||k==='worker'){let a=A.ants.find(a=>a.role===(k==='nurse'?'Worker':'Nurse'));if(a){a.role=k==='nurse'?'Nurse':'Worker';a.goal=-1;a.rest=0}}
+ if(k.startsWith('up')){let i=+k.slice(2),v=cost(i);if(A.up[i]<5&&A.merit>=unlock(i)&&A.loam>=v&&A.food>=ceil(v/2)){A.loam-=v;A.food-=ceil(v/2);A.up[i]++;log(research[i][0]+' upgraded.');toast('Adaptation acquired: '+research[i][0])}}
+ if(k.startsWith('env')){let i=+k.slice(3);if(A.merit>=biomes[i].unlock&&i!==A.env){A.env=i;A.raid=Math.min(A.raid,biome().cycle);for(let s of A.sources)if(s.natural){s.max=foods[s.kind]===biome().fav?23:12;s.amount=Math.min(s.amount,s.max)}landscape();log('Colony settled in '+biome().name+'.');toast('Welcome to '+biome().name)}}
+ renderPanel();updateUI()
+};
+function brush(delta){A.settings.brush=clamp(A.settings.brush+delta,13,41+5*A.up[7]);if(panel==='Dig')renderPanel()}
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('input,select,textarea')||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.key==='Escape'){closePanel();return}
+ if(e.code==='Space'){if(e.target.tagName!=='BUTTON'){e.preventDefault();space=true}return}
+ if(e.repeat)return;if(e.key>='1'&&e.key<='5')setTool(['Inspect','Dig','Build','Bait','Pan'][+e.key-1]);
+ if(e.key.toLowerCase()==='p')$('pause').click();if(e.key==='[')brush(-3);if(e.key===']')brush(3)
+});
+document.addEventListener('keyup',e=>{if(e.code==='Space')space=false});
+window.addEventListener('blur',()=>{space=false;drag=null});
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onwheel=e=>{e.preventDefault();let p=screenPt(e),w=worldAt(p);camera.tz=clamp(camera.tz*Math.exp(-clamp(e.deltaY,-180,180)*.002),Math.min(vw/(W+50),vh/(H+40)),4.5);camera.tx=w.x-(p.x-vw/2)/camera.tz;camera.ty=w.y-(p.y-vh/2)/camera.tz;boundCamera()};
+cv.onpointerdown=e=>{
+ if(drag)return;mouse=screenPt(e);let p=worldAt(mouse),pan=space||e.button!==0||A.settings.tool==='Pan';
+ cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,pan,last:mouse,world:p,hold:0};e.preventDefault();document.activeElement?.blur();
+ if(pan)return;if(A.settings.tool==='Inspect'){inspect(p);return}if(A.ended)return;
+ if(A.settings.tool==='Dig')digAt(p,true);if(A.settings.tool==='Build')buildAt(p);if(A.settings.tool==='Bait')baitAt(p)
+};
+cv.onpointermove=e=>{mouse=screenPt(e);if(!drag||drag.id!==e.pointerId)return;
+ if(drag.pan){camera.tx-=(mouse.x-drag.last.x)/camera.z;camera.ty-=(mouse.y-drag.last.y)/camera.z;boundCamera()}
+ else if(A.settings.tool==='Dig'&&!A.ended){let p=worldAt(mouse),last=drag.world,d=dist(p,last),n=Math.min(90,ceil(d/(A.settings.brush*.44)));for(let j=1;j<=n;j++)digAt({x:last.x+(p.x-last.x)*j/n,y:last.y+(p.y-last.y)*j/n},j===n);drag.world=p;drag.hold=0}
+ drag.last=mouse
+};
+cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};cv.onpointerleave=()=>{if(!drag)mouse=null};
+$('map').onpointerdown=e=>{let r=$('map').getBoundingClientRect();camera.tx=(e.clientX-r.left)/r.width*W;camera.ty=(e.clientY-r.top)/r.height*H;boundCamera()};
+resize();window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(cv);
+const restored=load();if(!restored)newGame();setTool(A.settings.tool,false);if(!restored)openPanel('Guide');updateUI();paintFace();
+let last=performance.now(),acc=0;const STEP=1/12;
+function frame(now){
+ let dt=Math.min(.1,(now-last)/1000);last=now;boundCamera();let ease=1-Math.exp(-dt*14);
+ camera.x+=(camera.tx-camera.x)*ease;camera.y+=(camera.ty-camera.y)*ease;camera.z+=(camera.tz-camera.z)*ease;
+ if(drag&&!drag.pan&&A.settings.tool==='Dig'&&!A.ended&&mouse){drag.hold+=dt;if(drag.hold>.14){digAt(worldAt(mouse),true);drag.hold=0}}
+ let running=!A.settings.paused&&!A.ended;
+ if(running){acc+=dt*A.settings.speed;while(acc>=STEP){tick(STEP);acc-=STEP}}
+ for(let p of particles){p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=83*dt}particles=particles.filter(p=>p.t>0);
+ paintFace();drawWorld(running?clamp(acc/STEP,0,1):1);
+ uiTime-=dt;mapTime-=dt;if(uiTime<=0){updateUI();drawMap();uiTime=.36}
+ if(noticeTime>0&&(noticeTime-=dt)<=0)$('toast').style.opacity=0;
+ requestAnimationFrame(frame)
+}
+setInterval(()=>save(),5000);window.addEventListener('pagehide',()=>save());document.addEventListener('visibilitychange',()=>{if(document.hidden)save();last=performance.now()});
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
+```
